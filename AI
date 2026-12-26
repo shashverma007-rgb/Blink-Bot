@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blink Bot</title>
+<style>
+  body { margin: 0; font-family: Arial, sans-serif; background: #eef6ff; color: #102a43; font-size: 16px; }
+  header { background: #000; color: #fff; padding: 16px; text-align: left; }
+  header h1 { margin: 0; font-size: 26px; }
+  main { max-width: 700px; margin: 0 auto; padding: 16px; }
+  #chat { background: #fff; border-radius: 12px; padding: 12px; min-height: 300px; max-height: 60vh; overflow-y: auto; box-shadow: 0 2px 6px rgba(0,0,0,0.1); }
+  .msg { margin: 10px 0; padding: 10px 14px; border-radius: 10px; white-space: pre-wrap; }
+  .user { background: #d6e9ff; text-align: right; }
+  .bot { background: #e7f7ec; }
+  .note { font-size: 14px; color: #555; margin-top: 4px; }
+  .error { color: #b00020; font-weight: bold; margin: 8px 0; }
+  form { display: flex; gap: 8px; margin-top: 12px; }
+  input[type=text] { flex: 1; font-size: 18px; padding: 12px; border: 2px solid #0b6bcb; border-radius: 8px; }
+  button { font-size: 18px; padding: 12px 18px; border: none; border-radius: 8px; background: #0b6bcb; color: #fff; cursor: pointer; }
+  button:hover { background: #084f96; }
+  #clear { background: #6b7c93; margin-top: 12px; width: 100%; }
+  #clear:hover { background: #4f5d70; }
+  .history-btn { background: #000; margin-top: 8px; width: 100%; }
+  .history-btn:hover { background: #333; }
+  .history { background: #fff; border-radius: 12px; padding: 12px; margin-top: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.1); }
+  .history h2 { font-size: 20px; margin: 0 0 8px; }
+  .past-chat { border: 2px solid #000; border-radius: 8px; padding: 10px; margin: 8px 0; }
+  .past-chat p { margin: 4px 0; white-space: pre-wrap; }
+  .past-chat .time { font-size: 14px; color: #555; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Blink Bot</h1>
+</header>
+<main>
+  <div id="chat">
+    <div class="msg bot">Hi! I'm Blink Bot. Ask me anything you like. 😊</div>
+  </div>
+  <p id="error" class="error"></p>
+  <form id="form">
+    <input type="text" id="input" placeholder="Type your message…" maxlength="500" autocomplete="off">
+    <button type="submit" id="send">Send</button>
+  </form>
+  <button id="clear">Clear chat</button>
+  <button id="history-btn" class="history-btn">Show past chats</button>
+  <div id="history" class="history" hidden></div>
+</main>
+
+<script>
+  const chat = document.getElementById("chat");
+  const form = document.getElementById("form");
+  const input = document.getElementById("input");
+  const errorBox = document.getElementById("error");
+  const clearBtn = document.getElementById("clear");
+
+  // Add a message bubble to the chat
+  function addMessage(text, who) {
+    const div = document.createElement("div");
+    div.className = "msg " + who;
+    div.textContent = text;
+    chat.appendChild(div);
+    chat.scrollTop = chat.scrollHeight;
+    return div;
+  }
+
+  // Save the chat so it stays after a refresh
+  function saveChat() {
+    localStorage.setItem("blinkbot-chat", chat.innerHTML);
+  }
+
+  // Past chats: each cleared chat is stored as one entry
+  const historyBox = document.getElementById("history");
+  const historyBtn = document.getElementById("history-btn");
+
+  function getPastChats() {
+    try {
+      return JSON.parse(localStorage.getItem("blinkbot-past") || "[]");
+    } catch (e) {
+      return [];
+    }
+  }
+
+  // Save the current chat into history before clearing it
+  function archiveChat() {
+    const texts = Array.from(chat.querySelectorAll(".msg")).map(m => ({
+      who: m.classList.contains("user") ? "You" : "Blink Bot",
+      text: m.childNodes[0] ? m.childNodes[0].textContent : ""
+    }));
+    if (texts.length <= 1) return; // nothing worth saving
+    const past = getPastChats();
+    past.unshift({ time: new Date().toLocaleString(), messages: texts });
+    localStorage.setItem("blinkbot-past", JSON.stringify(past.slice(0, 20)));
+  }
+
+  // Show or hide the list of past chats
+  function showHistory() {
+    historyBox.innerHTML = "";
+    const title = document.createElement("h2");
+    title.textContent = "Past chats";
+    historyBox.appendChild(title);
+
+    const past = getPastChats();
+    if (past.length === 0) {
+      const empty = document.createElement("p");
+      empty.textContent = "No past chats yet. Clear a chat to save it here.";
+      historyBox.appendChild(empty);
+    }
+
+    past.forEach((entry, i) => {
+      const box = document.createElement("div");
+      box.className = "past-chat";
+      const t = document.createElement("div");
+      t.className = "time";
+      t.textContent = "Chat " + (i + 1) + " - " + entry.time;
+      box.appendChild(t);
+      entry.messages.forEach(m => {
+        const p = document.createElement("p");
+        p.textContent = m.who + ": " + m.text;
+        box.appendChild(p);
+      });
+      historyBox.appendChild(box);
+    });
+
+    historyBox.hidden = false;
+  }
+
+  historyBtn.addEventListener("click", () => {
+    if (historyBox.hidden) {
+      showHistory();
+      historyBtn.textContent = "Hide past chats";
+    } else {
+      historyBox.hidden = true;
+      historyBtn.textContent = "Show past chats";
+    }
+  });
+
+  // Load saved chat if there is one
+  const saved = localStorage.getItem("blinkbot-chat");
+  if (saved) chat.innerHTML = saved;
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    errorBox.textContent = "";
+    const question = input.value.trim();
+
+    // Check the input is not empty
+    if (question === "") {
+      errorBox.textContent = "Please type a message first.";
+      return;
+    }
+
+    addMessage(question, "user");
+    input.value = "";
+
+    // Show a "thinking" bubble while waiting
+    const thinking = addMessage("Thinking…", "bot");
+
+    try {
+      const reply = await askAI(
+        "You are Blink Bot, a friendly helper for school students aged 11 to 18 in India. " +
+        "Answer simply, kindly and accurately. Keep answers short. " +
+        "Do not ask for personal details. The student asked: " + question
+      );
+      thinking.textContent = reply;
+      const note = document.createElement("div");
+      note.className = "note";
+      note.textContent = "AI can make mistakes";
+      thinking.appendChild(note);
+    } catch (err) {
+      thinking.remove();
+      errorBox.textContent = "Sorry, Blink Bot could not answer right now. Please try again.";
+    }
+
+    saveChat();
+    chat.scrollTop = chat.scrollHeight;
+  });
+
+  // Clear the chat and saved history
+  clearBtn.addEventListener("click", () => {
+    archiveChat();
+    chat.innerHTML = "";
+    addMessage("Chat cleared. Ask me something new! 😊", "bot");
+    localStorage.removeItem("blinkbot-chat");
+    saveChat();
+    errorBox.textContent = "";
+  });
+</script>
+</body>
+</html>
